@@ -1,0 +1,211 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "detector-phishing",
+        "responseMode": "lastNode"
+      },
+      "id": "webhook1",
+      "name": "Webhook - Receber Mensagem",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [-900, 300]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            {
+              "name": "texto_suspeito",
+              "value": "={{ $json.body?.message || $json.body?.text || $json.message || $json.text }}"
+            },
+            {
+              "name": "origem",
+              "value": "={{ $json.body?.origem || 'webhook' }}"
+            },
+            {
+              "name": "remetente",
+              "value": "={{ $json.body?.remetente || $json.body?.from || 'desconhecido' }}"
+            }
+          ]
+        }
+      },
+      "id": "set1",
+      "name": "Set - Normalizar Mensagem",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [-650, 300]
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "Você é um analista de cibersegurança especialista em phishing. Analise a mensagem recebida e responda SOMENTE com uma palavra: alto, medio ou baixo. Não explique nada."
+        }
+      },
+      "id": "agent1",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [-400, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.output }}",
+              "operation": "contains",
+              "value2": "alto"
+            }
+          ]
+        }
+      },
+      "id": "if_alto",
+      "name": "IF - Risco Alto",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [-150, 150]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.output }}",
+              "operation": "contains",
+              "value2": "medio"
+            }
+          ]
+        }
+      },
+      "id": "if_medio",
+      "name": "IF - Risco Médio",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [-150, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.output }}",
+              "operation": "contains",
+              "value2": "baixo"
+            }
+          ]
+        }
+      },
+      "id": "if_baixo",
+      "name": "IF - Risco Baixo",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [-150, 450]
+    },
+    {
+      "parameters": {
+        "chatId": "SEU_CHAT_ID",
+        "text": "🚨 *PHISHING DETECTADO (ALTO RISCO)*\n\nMensagem:\n{{ $json.texto_suspeito }}\n\nOrigem: {{ $json.origem }}\nRemetente: {{ $json.remetente }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "tg_alto",
+      "name": "Telegram - Alerta Alto",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [150, 150]
+    },
+    {
+      "parameters": {
+        "chatId": "SEU_CHAT_ID",
+        "text": "⚠️ *Possível Phishing (Risco Médio)*\n\nMensagem:\n{{ $json.texto_suspeito }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "tg_medio",
+      "name": "Telegram - Alerta Médio",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [150, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "sheetName": "Historico",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "data": "={{ $now }}",
+            "mensagem": "={{ $json.texto_suspeito }}",
+            "risco": "={{ $json.output }}",
+            "origem": "={{ $json.origem }}",
+            "remetente": "={{ $json.remetente }}"
+          }
+        }
+      },
+      "id": "sheets1",
+      "name": "Google Sheets - Histórico",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [150, 450]
+    },
+    {
+      "parameters": {},
+      "id": "respond1",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [400, 300]
+    },
+    {
+      "parameters": {},
+      "id": "gemini1",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [-400, 500]
+    }
+  ],
+  "connections": {
+    "Webhook - Receber Mensagem": {
+      "main": [[{ "node": "Set - Normalizar Mensagem", "type": "main", "index": 0 }]]
+    },
+    "Set - Normalizar Mensagem": {
+      "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]]
+    },
+    "AI Agent": {
+      "main": [[{ "node": "IF - Risco Alto", "type": "main", "index": 0 }]]
+    },
+    "IF - Risco Alto": {
+      "main": [
+        [{ "node": "Telegram - Alerta Alto", "type": "main", "index": 0 }],
+        [{ "node": "IF - Risco Médio", "type": "main", "index": 0 }]
+      ]
+    },
+    "IF - Risco Médio": {
+      "main": [
+        [{ "node": "Telegram - Alerta Médio", "type": "main", "index": 0 }],
+        [{ "node": "IF - Risco Baixo", "type": "main", "index": 0 }]
+      ]
+    },
+    "IF - Risco Baixo": {
+      "main": [[{ "node": "Google Sheets - Histórico", "type": "main", "index": 0 }]]
+    },
+    "Telegram - Alerta Alto": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    },
+    "Telegram - Alerta Médio": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    },
+    "Google Sheets - Histórico": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]]
+    }
+  }
+}
